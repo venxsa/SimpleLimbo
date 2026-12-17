@@ -1,0 +1,283 @@
+package org.simplelimbo.protocol.packet.clientbound;
+
+import org.simplelimbo.protocol.io.PacketByteBuf;
+import org.simplelimbo.protocol.packet.Packet;
+import org.simplelimbo.protocol.version.ProtocolVersion;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public final class ClientboundPackets {
+    private static final String DIMENSION = "minecraft:the_end";
+
+    private ClientboundPackets() {
+    }
+
+    public static String quote(String text) {
+        StringBuilder result = new StringBuilder("\"");
+        for (char c : text.toCharArray()) {
+            if (c == '"' || c == '\\') {
+                result.append('\\').append(c);
+            } else if (c < 0x20) {
+                result.append(String.format("\\u%04x", (int) c));
+            } else {
+                result.append(c);
+            }
+        }
+        return result.append('"').toString();
+    }
+
+    public record StatusResponse(String json) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeString(json);
+        }
+    }
+
+    public record Pong(long payload) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeLong(payload);
+        }
+    }
+
+    public record LoginDisconnect(String reason) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeString("{\"text\":" + quote(reason) + "}");
+        }
+    }
+
+    public record Property(String name, String value, String signature) {
+    }
+
+    public record LoginSuccess(UUID uuid, String username, List<Property> properties) implements Packet {
+        public LoginSuccess(UUID uuid, String username) {
+            this(uuid, username, List.of());
+        }
+
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeUuid(uuid);
+            buffer.writeString(username);
+            buffer.writeVarInt(properties.size());
+            for (Property property : properties) {
+                buffer.writeString(property.name());
+                buffer.writeString(property.value());
+                if (property.signature() != null) {
+                    buffer.writeBoolean(true);
+                    buffer.writeString(property.signature());
+                } else {
+                    buffer.writeBoolean(false);
+                }
+            }
+        }
+    }
+
+    public record SetCompression(int threshold) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(threshold);
+        }
+    }
+
+    public record LoginPluginRequest(int messageId, String channel, byte[] data) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(messageId);
+            buffer.writeString(channel);
+            buffer.writeBytes(data);
+        }
+    }
+
+    public record Brand(String brand) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeString("minecraft:brand");
+            buffer.writeString(brand);
+        }
+    }
+
+    public record FeatureFlags() implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(1);
+            buffer.writeString("minecraft:vanilla");
+        }
+    }
+
+    public record SelectKnownPacks() implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(1);
+            buffer.writeString("minecraft");
+            buffer.writeString("core");
+            buffer.writeString(version.versionName());
+        }
+    }
+
+    public record RegistryData(String registry, List<String> keys) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeString(registry);
+            buffer.writeVarInt(keys.size());
+            for (String key : keys) {
+                buffer.writeString("minecraft:" + key);
+                buffer.writeBoolean(false);
+            }
+        }
+    }
+
+    public record Tags(Map<String, List<String>> emptyTags) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(emptyTags.size());
+            emptyTags.forEach((registry, names) -> {
+                buffer.writeString(registry);
+                buffer.writeVarInt(names.size());
+                for (String name : names) {
+                    buffer.writeString(name);
+                    buffer.writeVarInt(0);
+                }
+            });
+        }
+    }
+
+    public record FinishConfiguration() implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+        }
+    }
+
+    public record ConfigDisconnect(String reason) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeTextComponent(reason);
+        }
+    }
+
+    public record JoinGame(int dimensionType) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeInt(1);
+            buffer.writeBoolean(false);
+            buffer.writeVarInt(1);
+            buffer.writeString(DIMENSION);
+            buffer.writeVarInt(1);
+            buffer.writeVarInt(2);
+            buffer.writeVarInt(2);
+            buffer.writeBoolean(false);
+            buffer.writeBoolean(true);
+            buffer.writeBoolean(false);
+            buffer.writeVarInt(dimensionType);
+            buffer.writeString(DIMENSION);
+            buffer.writeLong(0);
+            buffer.writeByte(2);
+            buffer.writeByte(255);
+            buffer.writeBoolean(false);
+            buffer.writeBoolean(true);
+            buffer.writeBoolean(false);
+            buffer.writeVarInt(0);
+            buffer.writeVarInt(63);
+            buffer.writeBoolean(false);
+        }
+    }
+
+    public record Abilities() implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeByte(0x07);
+            buffer.writeFloat(0);
+            buffer.writeFloat(0.1f);
+        }
+    }
+
+    public record Position(double x, double y, double z) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(1);
+            buffer.writeDouble(x);
+            buffer.writeDouble(y);
+            buffer.writeDouble(z);
+            buffer.writeDouble(0);
+            buffer.writeDouble(0);
+            buffer.writeDouble(0);
+            buffer.writeFloat(0);
+            buffer.writeFloat(0);
+            buffer.writeInt(0);
+        }
+    }
+
+    public record GameEvent(int event, float value) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeByte(event);
+            buffer.writeFloat(value);
+        }
+    }
+
+    public record CenterChunk(int x, int z) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(x);
+            buffer.writeVarInt(z);
+        }
+    }
+
+    public record ChunkBatchStart() implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+        }
+    }
+
+    public record EmptyChunk(int x, int z, int sections, int biome) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeInt(x);
+            buffer.writeInt(z);
+            buffer.writeVarInt(0);
+            int biomeBytes = PacketByteBuf.varIntSize(biome);
+            buffer.writeVarInt(sections * (5 + biomeBytes));
+            for (int i = 0; i < sections; i++) {
+                buffer.writeShort(0);
+                buffer.writeByte(0);
+                buffer.writeVarInt(0);
+                buffer.writeByte(0);
+                buffer.writeVarInt(biome);
+            }
+            for (int i = 0; i < 7; i++) {
+                buffer.writeVarInt(0);
+            }
+        }
+    }
+
+    public record ChunkBatchFinished(int size) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeVarInt(size);
+        }
+    }
+
+    public record KeepAlive(long id) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeLong(id);
+        }
+    }
+
+    public record SystemChat(String message) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeTextComponent(message);
+            buffer.writeBoolean(false);
+        }
+    }
+
+    public record PlayDisconnect(String reason) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeTextComponent(reason);
+        }
+    }
+}

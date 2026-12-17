@@ -1,0 +1,168 @@
+package org.simplelimbo.protocol.state;
+
+import org.simplelimbo.bootstrap.LimboApplication;
+import org.simplelimbo.config.ForwardingMode;
+import org.simplelimbo.config.LimboConfig;
+import org.simplelimbo.network.session.PlayerSession;
+import org.simplelimbo.protocol.forwarding.VelocityForwarding;
+import org.simplelimbo.protocol.packet.Packet;
+import org.simplelimbo.protocol.packet.clientbound.ClientboundPackets;
+import org.simplelimbo.protocol.packet.serverbound.ServerboundPackets;
+import org.simplelimbo.protocol.version.ProtocolVersion;
+import org.simplelimbo.world.cache.PacketCache;
+import org.tinylog.Logger;
+
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+
+public final class StateHandler {
+    private final LimboConfig config;
+    private final PacketCache cache;
+    private final LimboApplication server;
+
+    public StateHandler(LimboConfig config, PacketCache cache, LimboApplication server) {
+        this.config = config;
+        this.cache = cache;
+        this.server = server;
+    }
+
+    public void handle(PlayerSession session, Packet packet) {
+        switch (packet) {
+            case ServerboundPackets.Handshake handshake -> handshake(session, handshake);
+            case ServerboundPackets.StatusRequest ignored -> session.send(new ClientboundPackets.StatusResponse(statusJson()));
+            case ServerboundPackets.Ping ping -> session.send(new ClientboundPackets.Pong(ping.payload()));
+            case ServerboundPackets.LoginStart login -> login(session, login);
+            case ServerboundPackets.LoginPluginResponse response -> loginPluginResponse(session, response);
+            case ServerboundPackets.LoginAcknowledged ignored -> configure(session);
+            case ServerboundPackets.KnownPacks packs -> registries(session, packs);
+            case ServerboundPackets.FinishConfiguration ignored -> play(session);
+            case ServerboundPackets.KeepAlive keepAlive -> session.keepAliveReceived(keepAlive.id());
+            default -> {
+            }
+        }
+    }
+
+    public void disconnected(PlayerSession session) {
+        server.removePlayer(session);
+    }
+
+    private void handshake(PlayerSession session, ServerboundPackets.Handshake handshake) {
+        if (handshake.nextState() == 1) {
+            session.state(ConnectionState.STATUS);
+            return;
+        }
+        session.state(ConnectionState.LOGIN);
+        if (ProtocolVersion.of(handshake.protocol()).isEmpty()) {
+            session.disconnect("Please use Minecraft " + ProtocolVersion.V1_21_11.versionName());
+        }
+    }
+
+    private void login(PlayerSession session, ServerboundPackets.LoginStart login) {
+        if (!session.channel().isActive() || session.loginStarted()) {
+            return;
+        }
+        if (server.players().size() >= config.maxPlayers()) {
+            session.disconnect("Limbo is full");
+            return;
+        }
+        session.markLoginStarted();
+        if (config.forwarding().mode() == ForwardingMode.VELOCITY) {
+            int messageId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+            session.pendingForwardingId(messageId);
+            session.send(new ClientboundPackets.LoginPluginRequest(
+                    messageId,
+                    VelocityForwarding.CHANNEL,
+                    new byte[]{VelocityForwarding.REQUEST_VERSION}));
+            return;
+        }
+        UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + login.username()).getBytes(StandardCharsets.UTF_8));
+        String address = session.channel().remoteAddress() instanceof InetSocketAddress inet
+                ? inet.getAddress().getHostAddress()
+                : "";
+        completeLogin(session, login.username(), uuid, address, List.of());
+    }
+
+    private void loginPluginResponse(PlayerSession session, ServerboundPackets.LoginPluginResponse response) {
+        if (!session.channel().isActive() || config.forwarding().mode() != ForwardingMode.VELOCITY) {
+            return;
+        }
+        Integer expectedId = session.pendingForwardingId();
+        session.pendingForwardingId(null);
+        if (expectedId == null || !response.successful() || response.messageId() != expectedId) {
+            Logger.warn("[security] Rejected unauthorized connection ({})", "Velocity forwarding required");
+            session.disconnect("This server requires you to connect with Velocity.");
+            return;
+        }
+        Optional<VelocityForwarding.PlayerInfo> forwarded = VelocityForwarding.verifyAndDecode(
+                response.data(),
+                config.forwarding().secret());
+        if (forwarded.isEmpty()) {
+            Logger.warn("[security] Rejected unauthorized connection ({})", "Invalid Velocity forwarding signature");
+            session.disconnect("Invalid forwarding signature.");
+            return;
+        }
+        if (server.players().size() >= config.maxPlayers()) {
+            session.disconnect("Limbo is full");
+            return;
+        }
+        VelocityForwarding.PlayerInfo info = forwarded.get();
+        completeLogin(session, info.username(), info.uuid(), info.address(), info.properties());
+    }
+
+    private void completeLogin(
+            PlayerSession session,
+            String username,
+            UUID uuid,
+            String address,
+            List<ClientboundPackets.Property> properties) {
+        session.profile(username, uuid, address, properties);
+        session.enableCompression(config.compressionThreshold());
+        session.send(new ClientboundPackets.LoginSuccess(uuid, username, properties));
+    }
+
+    private void configure(PlayerSession session) {
+        if (session.username() == null) {
+            Logger.warn("[security] Rejected unauthorized connection ({})", "Invalid login state");
+            session.channel().close();
+            return;
+        }
+        session.state(ConnectionState.CONFIGURATION);
+        cache.configurationStart().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+        session.channel().flush();
+    }
+
+    private void registries(PlayerSession session, ServerboundPackets.KnownPacks packs) {
+        if (!packs.packs().contains("minecraft:core:" + session.version().versionName())) {
+            session.disconnect("The vanilla core data pack is required");
+            return;
+        }
+        cache.configurationRegistries().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+        session.channel().flush();
+    }
+
+    private void play(PlayerSession session) {
+        session.state(ConnectionState.PLAY);
+        session.channel().eventLoop().schedule(() -> {
+            if (!session.channel().isActive()) {
+                return;
+            }
+            cache.join().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+            session.channel().flush();
+            session.startKeepAlive();
+            server.addPlayer(session);
+            session.sendMessage(config.welcomeMessage());
+        }, 50, TimeUnit.MILLISECONDS);
+    }
+
+    private String statusJson() {
+        ProtocolVersion version = ProtocolVersion.V1_21_11;
+        return "{\"version\":{\"name\":\"" + version.versionName() + "\",\"protocol\":" + version.number()
+                + "},\"players\":{\"max\":" + config.maxPlayers() + ",\"online\":" + server.players().size()
+                + "},\"description\":{\"text\":" + ClientboundPackets.quote(config.motd()) + "}}";
+    }
+}
