@@ -1,18 +1,29 @@
 package org.simplelimbo.protocol.version;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public enum ProtocolVersion {
-    V1_21_10(773, "1.21.10"),
+    V1_20_6(766, "1.20.6", "1.20.5"),
+    V1_21_1(767, "1.21.1", "1.21"),
+    V1_21_3(768, "1.21.3", "1.21.2"),
+    V1_21_4(769, "1.21.4"),
+    V1_21_5(770, "1.21.5"),
+    V1_21_6(771, "1.21.6"),
+    V1_21_7(772, "1.21.7", "1.21.8"),
+    V1_21_10(773, "1.21.10", "1.21.9"),
     V1_21_11(774, "1.21.11");
 
     private final int number;
     private final String name;
+    private final List<String> packVersions;
 
-    ProtocolVersion(int number, String name) {
+    ProtocolVersion(int number, String name, String... aliases) {
         this.number = number;
         this.name = name;
+        this.packVersions = Stream.concat(Stream.of(name), Arrays.stream(aliases)).toList();
     }
 
     public int number() {
@@ -21,6 +32,23 @@ public enum ProtocolVersion {
 
     public String versionName() {
         return name;
+    }
+
+    public List<String> packVersions() {
+        return packVersions;
+    }
+
+    public boolean isAtLeast(ProtocolVersion other) {
+        return compareTo(other) >= 0;
+    }
+
+    public static ProtocolVersion oldest() {
+        return values()[0];
+    }
+
+    public static ProtocolVersion latest() {
+        ProtocolVersion[] versions = values();
+        return versions[versions.length - 1];
     }
 
     public static Optional<ProtocolVersion> of(int number) {

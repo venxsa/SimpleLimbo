@@ -3,7 +3,7 @@
 Lightweight Minecraft limbo server written in Java 21 with Netty
 
 ## Features
-- Minecraft 1.21.11 (protocol 774) more versions coming soon 🫶
+- Minecraft 1.20.5 - 1.21.11 (protocols 766 - 774)
 - Velocity modern forwarding support
 - Zlib packet compression
 - Console and daily rotating file logs

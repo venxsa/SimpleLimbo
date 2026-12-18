@@ -62,7 +62,7 @@ public final class StateHandler {
 
         session.state(ConnectionState.LOGIN);
         if (version.isEmpty()) {
-            session.disconnect("Please use Minecraft 1.21.10 - 1.21.11");
+            session.disconnect("Please use Minecraft " + ProtocolVersion.oldest().versionName() + " - " + ProtocolVersion.latest().versionName());
         }
     }
 
@@ -165,7 +165,7 @@ public final class StateHandler {
     }
 
     private String statusJson(ProtocolVersion version) {
-        ProtocolVersion displayVersion = version != null ? version : ProtocolVersion.V1_21_11;
+        ProtocolVersion displayVersion = version != null ? version : ProtocolVersion.latest();
         return "{\"version\":{\"name\":\"" + displayVersion.versionName() + "\",\"protocol\":" + displayVersion.number()
                 + "},\"players\":{\"max\":" + config.maxPlayers() + ",\"online\":" + server.players().size()
                 + "},\"description\":{\"text\":" + ClientboundPackets.quote(config.motd()) + "}}";

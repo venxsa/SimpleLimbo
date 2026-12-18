@@ -36,7 +36,10 @@ public final class PacketCache {
 
             Map<String, List<String>> tags = new HashMap<>();
             tags.put("minecraft:block", List.of("minecraft:infiniburn_end"));
-            if (version != ProtocolVersion.V1_21_10) {
+            if (!version.isAtLeast(ProtocolVersion.V1_21_5)) {
+                tags.put("minecraft:worldgen/biome", List.of("minecraft:is_badlands", "minecraft:is_jungle", "minecraft:is_savanna"));
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_21_11)) {
                 tags.put("minecraft:timeline", List.of("minecraft:in_end"));
             }
             configuration.add(new ClientboundPackets.Tags(tags));

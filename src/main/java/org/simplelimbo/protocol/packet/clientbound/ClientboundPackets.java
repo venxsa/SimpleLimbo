@@ -72,6 +72,9 @@ public final class ClientboundPackets {
                     buffer.writeBoolean(false);
                 }
             }
+            if (!version.isAtLeast(ProtocolVersion.V1_21_3)) {
+                buffer.writeBoolean(true);
+            }
         }
     }
 
@@ -110,10 +113,13 @@ public final class ClientboundPackets {
     public record SelectKnownPacks() implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
-            buffer.writeVarInt(1);
-            buffer.writeString("minecraft");
-            buffer.writeString("core");
-            buffer.writeString(version.versionName());
+            List<String> packVersions = version.packVersions();
+            buffer.writeVarInt(packVersions.size());
+            for (String packVersion : packVersions) {
+                buffer.writeString("minecraft");
+                buffer.writeString("core");
+                buffer.writeString(packVersion);
+            }
         }
     }
 
@@ -179,7 +185,9 @@ public final class ClientboundPackets {
             buffer.writeBoolean(true);
             buffer.writeBoolean(false);
             buffer.writeVarInt(0);
-            buffer.writeVarInt(63);
+            if (version.isAtLeast(ProtocolVersion.V1_21_3)) {
+                buffer.writeVarInt(63);
+            }
             buffer.writeBoolean(false);
         }
     }
@@ -196,6 +204,16 @@ public final class ClientboundPackets {
     public record Position(double x, double y, double z) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            if (!version.isAtLeast(ProtocolVersion.V1_21_3)) {
+                buffer.writeDouble(x);
+                buffer.writeDouble(y);
+                buffer.writeDouble(z);
+                buffer.writeFloat(0);
+                buffer.writeFloat(0);
+                buffer.writeByte(0);
+                buffer.writeVarInt(1);
+                return;
+            }
             buffer.writeVarInt(1);
             buffer.writeDouble(x);
             buffer.writeDouble(y);
@@ -234,17 +252,30 @@ public final class ClientboundPackets {
     public record EmptyChunk(int x, int z, int sections, int biome) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            boolean sized = !version.isAtLeast(ProtocolVersion.V1_21_5);
             buffer.writeInt(x);
             buffer.writeInt(z);
-            buffer.writeVarInt(0);
+            if (sized) {
+                buffer.writeByte(10);
+                buffer.writeByte(0);
+            } else {
+                buffer.writeVarInt(0);
+            }
             int biomeBytes = PacketByteBuf.varIntSize(biome);
-            buffer.writeVarInt(sections * (5 + biomeBytes));
+            int sectionBytes = 5 + biomeBytes + (sized ? 2 : 0);
+            buffer.writeVarInt(sections * sectionBytes);
             for (int i = 0; i < sections; i++) {
                 buffer.writeShort(0);
                 buffer.writeByte(0);
                 buffer.writeVarInt(0);
+                if (sized) {
+                    buffer.writeVarInt(0);
+                }
                 buffer.writeByte(0);
                 buffer.writeVarInt(biome);
+                if (sized) {
+                    buffer.writeVarInt(0);
+                }
             }
             for (int i = 0; i < 7; i++) {
                 buffer.writeVarInt(0);
