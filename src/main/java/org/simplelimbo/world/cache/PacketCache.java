@@ -26,16 +26,20 @@ public final class PacketCache {
         for (ProtocolVersion version : ProtocolVersion.values()) {
             Map<String, List<String>> registries = codecRegistry.load(version);
 
+            byte[] legacyCodec = version.hasKnownPacks() ? new byte[0] : codecRegistry.loadLegacyCodec(version);
+
             List<Packet> start = new ArrayList<>();
             start.add(new ClientboundPackets.Brand("SimpleLimbo"));
             start.add(new ClientboundPackets.FeatureFlags());
 
             List<Packet> configuration = new ArrayList<>();
-            if (version.hasKnownPacks()) {
+            if (!version.hasConfiguration()) {
+                start.clear();
+            } else if (version.hasKnownPacks()) {
                 start.add(new ClientboundPackets.SelectKnownPacks());
                 registries.forEach((name, keys) -> configuration.add(new ClientboundPackets.RegistryData(name, keys)));
             } else {
-                start.add(new ClientboundPackets.LegacyRegistryData(codecRegistry.loadLegacyCodec(version)));
+                start.add(new ClientboundPackets.LegacyRegistryData(legacyCodec));
             }
 
             Map<String, List<String>> tags = new HashMap<>();
@@ -47,28 +51,36 @@ public final class PacketCache {
                 tags.put("minecraft:timeline", List.of("minecraft:in_end"));
             }
             List<Packet> tail = version.hasKnownPacks() ? configuration : start;
-            tail.add(new ClientboundPackets.Tags(tags));
-            tail.add(new ClientboundPackets.FinishConfiguration());
+            if (version.hasConfiguration()) {
+                tail.add(new ClientboundPackets.Tags(tags));
+                tail.add(new ClientboundPackets.FinishConfiguration());
+            }
             configurationStart.put(version, compile(version, ConnectionState.CONFIGURATION, start));
             configurationRegistries.put(version, compile(version, ConnectionState.CONFIGURATION, version.hasKnownPacks() ? configuration : List.of()));
 
             int dimensionType = registries.get("minecraft:dimension_type").indexOf("the_end");
             int biome = registries.get("minecraft:worldgen/biome").indexOf("the_end");
             List<Packet> play = new ArrayList<>();
-            play.add(new ClientboundPackets.JoinGame(dimensionType));
+            play.add(version.hasConfiguration()
+                    ? new ClientboundPackets.JoinGame(dimensionType)
+                    : new ClientboundPackets.LegacyJoinGame(legacyCodec));
             play.add(new ClientboundPackets.Abilities());
             play.add(new ClientboundPackets.Position(8, 100, 8));
             if (version.isAtLeast(ProtocolVersion.V1_20_4)) {
                 play.add(new ClientboundPackets.GameEvent(13, 0));
             }
             play.add(new ClientboundPackets.CenterChunk(0, 0));
-            play.add(new ClientboundPackets.ChunkBatchStart());
+            if (version.hasConfiguration()) {
+                play.add(new ClientboundPackets.ChunkBatchStart());
+            }
             for (int x = -1; x <= 1; x++) {
                 for (int z = -1; z <= 1; z++) {
                     play.add(new ClientboundPackets.EmptyChunk(x, z, 16, biome));
                 }
             }
-            play.add(new ClientboundPackets.ChunkBatchFinished(9));
+            if (version.hasConfiguration()) {
+                play.add(new ClientboundPackets.ChunkBatchFinished(9));
+            }
             join.put(version, compile(version, ConnectionState.PLAY, play));
         }
     }

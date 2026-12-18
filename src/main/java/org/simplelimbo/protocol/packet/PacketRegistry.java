@@ -45,6 +45,10 @@ public final class PacketRegistry {
     private static final ConfigIds CONFIG_1_20_2 = new ConfigIds(0x00, 0x01, 0x02, 0x05, 0x07, 0x08, 0x02, 0x03);
     private static final ConfigIds CONFIG_1_20_4 = new ConfigIds(0x00, 0x01, 0x02, 0x05, 0x08, 0x09, 0x02, 0x03);
     private static final ConfigIds CONFIG_1_20_6 = new ConfigIds(0x01, 0x02, 0x03, 0x07, 0x0C, 0x0D, 0x03, 0x04);
+    private static final PlayIds PLAY_1_19 = new PlayIds(-1, -1, 0x17, 0x1B, 0x1E, 0x1F, 0x23, 0x2F, 0x36, 0x48, 0x5F, 0x11);
+    private static final PlayIds PLAY_1_19_2 = new PlayIds(-1, -1, 0x19, 0x1D, 0x20, 0x21, 0x25, 0x31, 0x39, 0x4B, 0x62, 0x12);
+    private static final PlayIds PLAY_1_19_3 = new PlayIds(-1, -1, 0x17, 0x1C, 0x1F, 0x20, 0x24, 0x30, 0x38, 0x4A, 0x60, 0x11);
+    private static final PlayIds PLAY_1_19_4 = new PlayIds(-1, -1, 0x1A, 0x1F, 0x23, 0x24, 0x28, 0x34, 0x3C, 0x4E, 0x64, 0x12);
     private static final PlayIds PLAY_1_20_2 = new PlayIds(0x0C, 0x0D, 0x1B, 0x20, 0x24, 0x25, 0x29, 0x36, 0x3E, 0x50, 0x67, 0x14);
     private static final PlayIds PLAY_1_20_4 = new PlayIds(0x0C, 0x0D, 0x1B, 0x20, 0x24, 0x25, 0x29, 0x36, 0x3E, 0x52, 0x69, 0x15);
     private static final PlayIds PLAY_1_20_6 = new PlayIds(0x0C, 0x0D, 0x1D, 0x22, 0x26, 0x27, 0x2B, 0x38, 0x40, 0x54, 0x6C, 0x18);
@@ -63,13 +67,15 @@ public final class PacketRegistry {
             in(HANDSHAKE, v, 0x00, ServerboundPackets.Handshake::decode);
             in(STATUS, v, 0x00, buffer -> new ServerboundPackets.StatusRequest());
             in(STATUS, v, 0x01, ServerboundPackets.Ping::decode);
-            in(LOGIN, v, 0x00, ServerboundPackets.LoginStart::decode);
+            in(LOGIN, v, 0x00, buffer -> ServerboundPackets.LoginStart.decode(buffer, v));
             in(LOGIN, v, 0x02, ServerboundPackets.LoginPluginResponse::decode);
-            in(LOGIN, v, 0x03, buffer -> new ServerboundPackets.LoginAcknowledged());
-            in(CONFIGURATION, v, config.serverboundFinish(), buffer -> new ServerboundPackets.FinishConfiguration());
-            in(CONFIGURATION, v, config.serverboundKeepAlive(), ServerboundPackets.KeepAlive::decode);
-            if (v.hasKnownPacks()) {
-                in(CONFIGURATION, v, 0x07, ServerboundPackets.KnownPacks::decode);
+            if (v.hasConfiguration()) {
+                in(LOGIN, v, 0x03, buffer -> new ServerboundPackets.LoginAcknowledged());
+                in(CONFIGURATION, v, config.serverboundFinish(), buffer -> new ServerboundPackets.FinishConfiguration());
+                in(CONFIGURATION, v, config.serverboundKeepAlive(), ServerboundPackets.KeepAlive::decode);
+                if (v.hasKnownPacks()) {
+                    in(CONFIGURATION, v, 0x07, ServerboundPackets.KnownPacks::decode);
+                }
             }
             in(PLAY, v, play.serverboundKeepAlive(), ServerboundPackets.KeepAlive::decode);
 
@@ -79,22 +85,24 @@ public final class PacketRegistry {
             out(LOGIN, v, 0x02, ClientboundPackets.LoginSuccess.class);
             out(LOGIN, v, 0x03, ClientboundPackets.SetCompression.class);
             out(LOGIN, v, 0x04, ClientboundPackets.LoginPluginRequest.class);
-            out(CONFIGURATION, v, config.brand(), ClientboundPackets.Brand.class);
-            out(CONFIGURATION, v, config.disconnect(), ClientboundPackets.ConfigDisconnect.class);
-            out(CONFIGURATION, v, config.finish(), ClientboundPackets.FinishConfiguration.class);
-            out(CONFIGURATION, v, config.registry(), v.hasKnownPacks() ? ClientboundPackets.RegistryData.class : ClientboundPackets.LegacyRegistryData.class);
-            out(CONFIGURATION, v, config.featureFlags(), ClientboundPackets.FeatureFlags.class);
-            out(CONFIGURATION, v, config.tags(), ClientboundPackets.Tags.class);
-            if (v.hasKnownPacks()) {
-                out(CONFIGURATION, v, 0x0E, ClientboundPackets.SelectKnownPacks.class);
+            if (v.hasConfiguration()) {
+                out(CONFIGURATION, v, config.brand(), ClientboundPackets.Brand.class);
+                out(CONFIGURATION, v, config.disconnect(), ClientboundPackets.ConfigDisconnect.class);
+                out(CONFIGURATION, v, config.finish(), ClientboundPackets.FinishConfiguration.class);
+                out(CONFIGURATION, v, config.registry(), v.hasKnownPacks() ? ClientboundPackets.RegistryData.class : ClientboundPackets.LegacyRegistryData.class);
+                out(CONFIGURATION, v, config.featureFlags(), ClientboundPackets.FeatureFlags.class);
+                out(CONFIGURATION, v, config.tags(), ClientboundPackets.Tags.class);
+                if (v.hasKnownPacks()) {
+                    out(CONFIGURATION, v, 0x0E, ClientboundPackets.SelectKnownPacks.class);
+                }
+                out(PLAY, v, play.chunkBatchFinished(), ClientboundPackets.ChunkBatchFinished.class);
+                out(PLAY, v, play.chunkBatchStart(), ClientboundPackets.ChunkBatchStart.class);
             }
-            out(PLAY, v, play.chunkBatchFinished(), ClientboundPackets.ChunkBatchFinished.class);
-            out(PLAY, v, play.chunkBatchStart(), ClientboundPackets.ChunkBatchStart.class);
             out(PLAY, v, play.disconnect(), ClientboundPackets.PlayDisconnect.class);
             out(PLAY, v, play.gameEvent(), ClientboundPackets.GameEvent.class);
             out(PLAY, v, play.keepAlive(), ClientboundPackets.KeepAlive.class);
             out(PLAY, v, play.chunk(), ClientboundPackets.EmptyChunk.class);
-            out(PLAY, v, play.joinGame(), ClientboundPackets.JoinGame.class);
+            out(PLAY, v, play.joinGame(), v.hasConfiguration() ? ClientboundPackets.JoinGame.class : ClientboundPackets.LegacyJoinGame.class);
             out(PLAY, v, play.abilities(), ClientboundPackets.Abilities.class);
             out(PLAY, v, play.position(), ClientboundPackets.Position.class);
             out(PLAY, v, play.centerChunk(), ClientboundPackets.CenterChunk.class);
@@ -112,6 +120,10 @@ public final class PacketRegistry {
 
     private static PlayIds playIds(ProtocolVersion version) {
         return switch (version) {
+            case V1_19 -> PLAY_1_19;
+            case V1_19_2 -> PLAY_1_19_2;
+            case V1_19_3 -> PLAY_1_19_3;
+            case V1_19_4, V1_20_1 -> PLAY_1_19_4;
             case V1_20_2 -> PLAY_1_20_2;
             case V1_20_4 -> PLAY_1_20_4;
             case V1_20_6, V1_21_1 -> PLAY_1_20_6;

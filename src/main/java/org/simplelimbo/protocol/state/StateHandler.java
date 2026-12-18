@@ -127,6 +127,9 @@ public final class StateHandler {
         session.profile(username, uuid, address, properties);
         session.enableCompression(config.compressionThreshold());
         session.send(new ClientboundPackets.LoginSuccess(uuid, username, properties));
+        if (!session.version().hasConfiguration()) {
+            play(session);
+        }
     }
 
     private void configure(PlayerSession session) {

@@ -143,6 +143,33 @@ public final class ClientboundPackets {
         }
     }
 
+    public record LegacyJoinGame(byte[] codec) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeInt(1);
+            buffer.writeBoolean(false);
+            buffer.writeByte(2);
+            buffer.writeByte(255);
+            buffer.writeVarInt(1);
+            buffer.writeString(DIMENSION);
+            buffer.writeBytes(codec);
+            buffer.writeString(DIMENSION);
+            buffer.writeString(DIMENSION);
+            buffer.writeLong(0);
+            buffer.writeVarInt(1);
+            buffer.writeVarInt(2);
+            buffer.writeVarInt(2);
+            buffer.writeBoolean(false);
+            buffer.writeBoolean(true);
+            buffer.writeBoolean(false);
+            buffer.writeBoolean(true);
+            buffer.writeBoolean(false);
+            if (version.isAtLeast(ProtocolVersion.V1_20_1)) {
+                buffer.writeVarInt(0);
+            }
+        }
+    }
+
     public record LegacyRegistryData(byte[] codec) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
@@ -233,6 +260,9 @@ public final class ClientboundPackets {
                 buffer.writeFloat(0);
                 buffer.writeByte(0);
                 buffer.writeVarInt(1);
+                if (!version.isAtLeast(ProtocolVersion.V1_19_4)) {
+                    buffer.writeBoolean(false);
+                }
                 return;
             }
             buffer.writeVarInt(1);
@@ -276,7 +306,11 @@ public final class ClientboundPackets {
             boolean sized = !version.isAtLeast(ProtocolVersion.V1_21_5);
             buffer.writeInt(x);
             buffer.writeInt(z);
-            if (sized) {
+            if (!version.hasConfiguration()) {
+                buffer.writeByte(10);
+                buffer.writeShort(0);
+                buffer.writeByte(0);
+            } else if (sized) {
                 buffer.writeByte(10);
                 buffer.writeByte(0);
             } else {
@@ -298,7 +332,11 @@ public final class ClientboundPackets {
                     buffer.writeVarInt(0);
                 }
             }
-            for (int i = 0; i < 7; i++) {
+            buffer.writeVarInt(0);
+            if (!version.isAtLeast(ProtocolVersion.V1_20_1)) {
+                buffer.writeBoolean(true);
+            }
+            for (int i = 0; i < 6; i++) {
                 buffer.writeVarInt(0);
             }
         }
@@ -322,7 +360,11 @@ public final class ClientboundPackets {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             writeText(buffer, version, message);
-            buffer.writeBoolean(false);
+            if (version == ProtocolVersion.V1_19) {
+                buffer.writeVarInt(1);
+            } else {
+                buffer.writeBoolean(false);
+            }
         }
     }
 

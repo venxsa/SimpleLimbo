@@ -106,7 +106,7 @@ class MultiVersionFlowTest {
             Map<String, List<String>> registries = codecRegistry.load(version);
             assertTrue(registries.get("minecraft:dimension_type").contains("the_end"), version.versionName());
             assertTrue(registries.get("minecraft:worldgen/biome").contains("the_end"), version.versionName());
-            assertTrue(registries.containsKey("minecraft:damage_type"), version.versionName());
+            assertEquals(version.isAtLeast(ProtocolVersion.V1_19_4), registries.containsKey("minecraft:damage_type"), version.versionName());
             assertTrue(registries.containsKey("minecraft:chat_type"), version.versionName());
         }
     }
@@ -114,8 +114,12 @@ class MultiVersionFlowTest {
     @Test
     void joinSequenceHasTheSameShapeForEveryVersion() {
         for (ProtocolVersion version : ProtocolVersion.values()) {
-            assertEquals(version == ProtocolVersion.V1_20_2 ? 15 : 16, cache.join(version).size(), version.versionName());
-            if (version.hasKnownPacks()) {
+            int expectedJoinFrames = !version.hasConfiguration() ? 13 : version == ProtocolVersion.V1_20_2 ? 15 : 16;
+            assertEquals(expectedJoinFrames, cache.join(version).size(), version.versionName());
+            if (!version.hasConfiguration()) {
+                assertTrue(cache.configurationStart(version).isEmpty(), version.versionName());
+                assertTrue(cache.configurationRegistries(version).isEmpty(), version.versionName());
+            } else if (version.hasKnownPacks()) {
                 assertEquals(3, cache.configurationStart(version).size(), version.versionName());
                 assertTrue(cache.configurationRegistries(version).size() >= 4, version.versionName());
             } else {
@@ -146,7 +150,7 @@ class MultiVersionFlowTest {
     }
 
     @Test
-    void fullConfigurationFlowWorksForEveryVersionAndKnownPackAlias() {
+    void fullLoginFlowWorksForEveryVersionAndKnownPackAlias() {
         UUID uuid = UUID.nameUUIDFromBytes("OfflinePlayer:Tester".getBytes(StandardCharsets.UTF_8));
         for (ProtocolVersion version : ProtocolVersion.values()) {
             for (String packVersion : version.hasKnownPacks() ? version.packVersions() : List.of("none")) {
@@ -160,7 +164,16 @@ class MultiVersionFlowTest {
                 assertEquals(version, session.version(), label);
                 server.writeInbound(frame(0x00, buf -> {
                     buf.writeString("Tester");
-                    buf.writeUuid(UUID.randomUUID());
+                    if (version.hasConfiguration()) {
+                        buf.writeUuid(UUID.randomUUID());
+                    } else if (version.isAtLeast(ProtocolVersion.V1_19_3)) {
+                        buf.writeBoolean(false);
+                    } else {
+                        buf.writeBoolean(false);
+                        if (version != ProtocolVersion.V1_19) {
+                            buf.writeBoolean(false);
+                        }
+                    }
                 }));
 
                 PacketByteBuf success = nextPacket(server, owned);
@@ -169,6 +182,13 @@ class MultiVersionFlowTest {
                 assertEquals("Tester", success.readString(16), label);
                 assertEquals(0, success.readVarInt(), label);
                 assertEquals(version.hasKnownPacks() && !version.isAtLeast(ProtocolVersion.V1_21_3) ? 1 : 0, success.readableBytes(), label);
+
+                if (!version.hasConfiguration()) {
+                    assertEquals(ConnectionState.PLAY, session.state(), label);
+                    owned.forEach(ByteBuf::release);
+                    server.finishAndReleaseAll();
+                    continue;
+                }
 
                 server.writeInbound(frame(0x03, buf -> {
                 }));
@@ -241,12 +261,12 @@ class MultiVersionFlowTest {
         EmbeddedChannel server = createServerChannel(ref);
         List<ByteBuf> owned = new ArrayList<>();
 
-        handshake(server, 763, 2);
+        handshake(server, 758, 2);
 
         PacketByteBuf disconnect = nextPacket(server, owned);
         assertEquals(0x00, disconnect.readVarInt());
         String json = disconnect.readString(4096);
-        assertTrue(json.contains("1.20.2 - 1.21.11"), json);
+        assertTrue(json.contains("1.19 - 1.21.11"), json);
         assertFalse(server.isActive());
 
         owned.forEach(ByteBuf::release);

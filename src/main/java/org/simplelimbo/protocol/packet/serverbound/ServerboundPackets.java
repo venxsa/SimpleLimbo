@@ -2,6 +2,7 @@ package org.simplelimbo.protocol.packet.serverbound;
 
 import org.simplelimbo.protocol.io.PacketByteBuf;
 import org.simplelimbo.protocol.packet.Packet;
+import org.simplelimbo.protocol.version.ProtocolVersion;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -26,9 +27,11 @@ public final class ServerboundPackets {
     }
 
     public record LoginStart(String username) implements Packet {
-        public static LoginStart decode(PacketByteBuf buffer) {
+        public static LoginStart decode(PacketByteBuf buffer, ProtocolVersion version) {
             String username = buffer.readString(16);
-            buffer.readUuid();
+            if (version.hasConfiguration()) {
+                buffer.readUuid();
+            }
             return new LoginStart(username);
         }
     }
