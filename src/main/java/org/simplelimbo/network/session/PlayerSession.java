@@ -99,6 +99,10 @@ public final class PlayerSession extends SimpleChannelInboundHandler<Packet> imp
         return version;
     }
 
+    public void version(ProtocolVersion version) {
+        this.version = version;
+    }
+
     public void profile(String username, UUID uuid) {
         profile(username, uuid, address, List.of());
     }

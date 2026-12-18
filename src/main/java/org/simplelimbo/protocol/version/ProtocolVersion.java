@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 public enum ProtocolVersion {
+    V1_21_10(773, "1.21.10"),
     V1_21_11(774, "1.21.11");
 
     private final int number;

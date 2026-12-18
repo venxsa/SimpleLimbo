@@ -34,7 +34,7 @@ public final class StateHandler {
     public void handle(PlayerSession session, Packet packet) {
         switch (packet) {
             case ServerboundPackets.Handshake handshake -> handshake(session, handshake);
-            case ServerboundPackets.StatusRequest ignored -> session.send(new ClientboundPackets.StatusResponse(statusJson()));
+            case ServerboundPackets.StatusRequest ignored -> session.send(new ClientboundPackets.StatusResponse(statusJson(session.version())));
             case ServerboundPackets.Ping ping -> session.send(new ClientboundPackets.Pong(ping.payload()));
             case ServerboundPackets.LoginStart login -> login(session, login);
             case ServerboundPackets.LoginPluginResponse response -> loginPluginResponse(session, response);
@@ -52,13 +52,17 @@ public final class StateHandler {
     }
 
     private void handshake(PlayerSession session, ServerboundPackets.Handshake handshake) {
+        Optional<ProtocolVersion> version = ProtocolVersion.of(handshake.protocol());
+        version.ifPresent(session::version);
+
         if (handshake.nextState() == 1) {
             session.state(ConnectionState.STATUS);
             return;
         }
+
         session.state(ConnectionState.LOGIN);
-        if (ProtocolVersion.of(handshake.protocol()).isEmpty()) {
-            session.disconnect("Please use Minecraft " + ProtocolVersion.V1_21_11.versionName());
+        if (version.isEmpty()) {
+            session.disconnect("Please use Minecraft 1.21.10 - 1.21.11");
         }
     }
 
@@ -132,16 +136,17 @@ public final class StateHandler {
             return;
         }
         session.state(ConnectionState.CONFIGURATION);
-        cache.configurationStart().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+        cache.configurationStart(session.version()).forEach(frame -> session.channel().write(frame.retainedDuplicate()));
         session.channel().flush();
     }
 
     private void registries(PlayerSession session, ServerboundPackets.KnownPacks packs) {
-        if (!packs.packs().contains("minecraft:core:" + session.version().versionName())) {
+        boolean hasCore = packs.packs().stream().anyMatch(pack -> pack.startsWith("minecraft:core:"));
+        if (!hasCore) {
             session.disconnect("The vanilla core data pack is required");
             return;
         }
-        cache.configurationRegistries().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+        cache.configurationRegistries(session.version()).forEach(frame -> session.channel().write(frame.retainedDuplicate()));
         session.channel().flush();
     }
 
@@ -151,7 +156,7 @@ public final class StateHandler {
             if (!session.channel().isActive()) {
                 return;
             }
-            cache.join().forEach(frame -> session.channel().write(frame.retainedDuplicate()));
+            cache.join(session.version()).forEach(frame -> session.channel().write(frame.retainedDuplicate()));
             session.channel().flush();
             session.startKeepAlive();
             server.addPlayer(session);
@@ -159,9 +164,9 @@ public final class StateHandler {
         }, 50, TimeUnit.MILLISECONDS);
     }
 
-    private String statusJson() {
-        ProtocolVersion version = ProtocolVersion.V1_21_11;
-        return "{\"version\":{\"name\":\"" + version.versionName() + "\",\"protocol\":" + version.number()
+    private String statusJson(ProtocolVersion version) {
+        ProtocolVersion displayVersion = version != null ? version : ProtocolVersion.V1_21_11;
+        return "{\"version\":{\"name\":\"" + displayVersion.versionName() + "\",\"protocol\":" + displayVersion.number()
                 + "},\"players\":{\"max\":" + config.maxPlayers() + ",\"online\":" + server.players().size()
                 + "},\"description\":{\"text\":" + ClientboundPackets.quote(config.motd()) + "}}";
     }
