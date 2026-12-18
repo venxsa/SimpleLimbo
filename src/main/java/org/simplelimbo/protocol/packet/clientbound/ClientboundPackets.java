@@ -14,6 +14,14 @@ public final class ClientboundPackets {
     private ClientboundPackets() {
     }
 
+    private static void writeText(PacketByteBuf buffer, ProtocolVersion version, String text) {
+        if (version.isAtLeast(ProtocolVersion.V1_20_4)) {
+            buffer.writeTextComponent(text);
+        } else {
+            buffer.writeString("{\"text\":" + quote(text) + "}");
+        }
+    }
+
     public static String quote(String text) {
         StringBuilder result = new StringBuilder("\"");
         for (char c : text.toCharArray()) {
@@ -72,7 +80,7 @@ public final class ClientboundPackets {
                     buffer.writeBoolean(false);
                 }
             }
-            if (!version.isAtLeast(ProtocolVersion.V1_21_3)) {
+            if (version.hasKnownPacks() && !version.isAtLeast(ProtocolVersion.V1_21_3)) {
                 buffer.writeBoolean(true);
             }
         }
@@ -135,6 +143,13 @@ public final class ClientboundPackets {
         }
     }
 
+    public record LegacyRegistryData(byte[] codec) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            buffer.writeBytes(codec);
+        }
+    }
+
     public record Tags(Map<String, List<String>> emptyTags) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
@@ -159,7 +174,7 @@ public final class ClientboundPackets {
     public record ConfigDisconnect(String reason) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
-            buffer.writeTextComponent(reason);
+            writeText(buffer, version, reason);
         }
     }
 
@@ -176,7 +191,11 @@ public final class ClientboundPackets {
             buffer.writeBoolean(false);
             buffer.writeBoolean(true);
             buffer.writeBoolean(false);
-            buffer.writeVarInt(dimensionType);
+            if (version.hasKnownPacks()) {
+                buffer.writeVarInt(dimensionType);
+            } else {
+                buffer.writeString(DIMENSION);
+            }
             buffer.writeString(DIMENSION);
             buffer.writeLong(0);
             buffer.writeByte(2);
@@ -188,7 +207,9 @@ public final class ClientboundPackets {
             if (version.isAtLeast(ProtocolVersion.V1_21_3)) {
                 buffer.writeVarInt(63);
             }
-            buffer.writeBoolean(false);
+            if (version.hasKnownPacks()) {
+                buffer.writeBoolean(false);
+            }
         }
     }
 
@@ -300,7 +321,7 @@ public final class ClientboundPackets {
     public record SystemChat(String message) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
-            buffer.writeTextComponent(message);
+            writeText(buffer, version, message);
             buffer.writeBoolean(false);
         }
     }
@@ -308,7 +329,7 @@ public final class ClientboundPackets {
     public record PlayDisconnect(String reason) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
-            buffer.writeTextComponent(reason);
+            writeText(buffer, version, reason);
         }
     }
 }

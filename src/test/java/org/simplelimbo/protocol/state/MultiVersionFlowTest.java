@@ -114,9 +114,14 @@ class MultiVersionFlowTest {
     @Test
     void joinSequenceHasTheSameShapeForEveryVersion() {
         for (ProtocolVersion version : ProtocolVersion.values()) {
-            assertEquals(16, cache.join(version).size(), version.versionName());
-            assertEquals(3, cache.configurationStart(version).size(), version.versionName());
-            assertTrue(cache.configurationRegistries(version).size() >= 4, version.versionName());
+            assertEquals(version == ProtocolVersion.V1_20_2 ? 15 : 16, cache.join(version).size(), version.versionName());
+            if (version.hasKnownPacks()) {
+                assertEquals(3, cache.configurationStart(version).size(), version.versionName());
+                assertTrue(cache.configurationRegistries(version).size() >= 4, version.versionName());
+            } else {
+                assertEquals(5, cache.configurationStart(version).size(), version.versionName());
+                assertTrue(cache.configurationRegistries(version).isEmpty(), version.versionName());
+            }
         }
     }
 
@@ -144,7 +149,7 @@ class MultiVersionFlowTest {
     void fullConfigurationFlowWorksForEveryVersionAndKnownPackAlias() {
         UUID uuid = UUID.nameUUIDFromBytes("OfflinePlayer:Tester".getBytes(StandardCharsets.UTF_8));
         for (ProtocolVersion version : ProtocolVersion.values()) {
-            for (String packVersion : version.packVersions()) {
+            for (String packVersion : version.hasKnownPacks() ? version.packVersions() : List.of("none")) {
                 String label = version.versionName() + "/" + packVersion;
                 PlayerSession[] ref = new PlayerSession[1];
                 EmbeddedChannel server = createServerChannel(ref);
@@ -163,35 +168,44 @@ class MultiVersionFlowTest {
                 assertEquals(uuid, success.readUuid(), label);
                 assertEquals("Tester", success.readString(16), label);
                 assertEquals(0, success.readVarInt(), label);
-                assertEquals(version.isAtLeast(ProtocolVersion.V1_21_3) ? 0 : 1, success.readableBytes(), label);
+                assertEquals(version.hasKnownPacks() && !version.isAtLeast(ProtocolVersion.V1_21_3) ? 1 : 0, success.readableBytes(), label);
 
                 server.writeInbound(frame(0x03, buf -> {
                 }));
                 assertEquals(ConnectionState.CONFIGURATION, session.state(), label);
 
                 PacketByteBuf brand = nextPacket(server, owned);
-                assertEquals(0x01, brand.readVarInt(), label);
+                assertEquals(version.hasKnownPacks() ? 0x01 : 0x00, brand.readVarInt(), label);
                 assertEquals("minecraft:brand", brand.readString(64), label);
                 nextPacket(server, owned);
-                PacketByteBuf select = nextPacket(server, owned);
-                assertEquals(0x0E, select.readVarInt(), label);
-                assertEquals(version.packVersions().size(), select.readVarInt(), label);
-                assertEquals("minecraft", select.readString(64), label);
-                assertEquals("core", select.readString(64), label);
-                assertEquals(version.versionName(), select.readString(64), label);
+                if (version.hasKnownPacks()) {
+                    PacketByteBuf select = nextPacket(server, owned);
+                    assertEquals(0x0E, select.readVarInt(), label);
+                    assertEquals(version.packVersions().size(), select.readVarInt(), label);
+                    assertEquals("minecraft", select.readString(64), label);
+                    assertEquals("core", select.readString(64), label);
+                    assertEquals(version.versionName(), select.readString(64), label);
 
-                server.writeInbound(frame(0x07, buf -> {
-                    buf.writeVarInt(1);
-                    buf.writeString("minecraft");
-                    buf.writeString("core");
-                    buf.writeString(packVersion);
-                }));
-                for (int i = 0; i < cache.configurationRegistries(version).size(); i++) {
+                    server.writeInbound(frame(0x07, buf -> {
+                        buf.writeVarInt(1);
+                        buf.writeString("minecraft");
+                        buf.writeString("core");
+                        buf.writeString(packVersion);
+                    }));
+                    for (int i = 0; i < cache.configurationRegistries(version).size(); i++) {
+                        nextPacket(server, owned);
+                    }
+                } else {
+                    PacketByteBuf codec = nextPacket(server, owned);
+                    assertEquals(0x05, codec.readVarInt(), label);
+                    assertTrue(codec.readableBytes() > 30000, label);
                     nextPacket(server, owned);
+                    PacketByteBuf finish = nextPacket(server, owned);
+                    assertEquals(0x02, finish.readVarInt(), label);
                 }
                 assertTrue(server.isActive(), label);
 
-                server.writeInbound(frame(0x03, buf -> {
+                server.writeInbound(frame(version.hasKnownPacks() ? 0x03 : 0x02, buf -> {
                 }));
                 assertEquals(ConnectionState.PLAY, session.state(), label);
 
@@ -227,12 +241,12 @@ class MultiVersionFlowTest {
         EmbeddedChannel server = createServerChannel(ref);
         List<ByteBuf> owned = new ArrayList<>();
 
-        handshake(server, 765, 2);
+        handshake(server, 763, 2);
 
         PacketByteBuf disconnect = nextPacket(server, owned);
         assertEquals(0x00, disconnect.readVarInt());
         String json = disconnect.readString(4096);
-        assertTrue(json.contains("1.20.6 - 1.21.11"), json);
+        assertTrue(json.contains("1.20.2 - 1.21.11"), json);
         assertFalse(server.isActive());
 
         owned.forEach(ByteBuf::release);

@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 public enum ProtocolVersion {
+    V1_20_2(764, "1.20.2"),
+    V1_20_4(765, "1.20.4", "1.20.3"),
     V1_20_6(766, "1.20.6", "1.20.5"),
     V1_21_1(767, "1.21.1", "1.21"),
     V1_21_3(768, "1.21.3", "1.21.2"),
@@ -36,6 +38,10 @@ public enum ProtocolVersion {
 
     public List<String> packVersions() {
         return packVersions;
+    }
+
+    public boolean hasKnownPacks() {
+        return isAtLeast(V1_20_6);
     }
 
     public boolean isAtLeast(ProtocolVersion other) {

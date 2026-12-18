@@ -12,6 +12,16 @@ import java.util.List;
 import java.util.Map;
 
 public final class CodecRegistry {
+    public byte[] loadLegacyCodec(ProtocolVersion version) throws IOException {
+        String path = "/registries/" + version.versionName() + ".nbt";
+        try (InputStream stream = CodecRegistry.class.getResourceAsStream(path)) {
+            if (stream == null) {
+                throw new IOException("Missing resource " + path);
+            }
+            return stream.readAllBytes();
+        }
+    }
+
     public Map<String, List<String>> load(ProtocolVersion version) throws IOException {
         String path = "/registries/" + version.versionName() + ".properties";
         try (InputStream stream = CodecRegistry.class.getResourceAsStream(path)) {
