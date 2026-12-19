@@ -188,7 +188,7 @@ class MultiVersionFlowTest {
                 if (version.isAtLeast(ProtocolVersion.V1_16)) {
                     assertEquals(uuid, success.readUuid(), label);
                 } else {
-                    assertEquals(uuid.toString(), success.readString(64), label);
+                    assertEquals(version == ProtocolVersion.V1_7 ? uuid.toString().replace("-", "") : uuid.toString(), success.readString(64), label);
                 }
                 assertEquals("Tester", success.readString(16), label);
                 if (version.isAtLeast(ProtocolVersion.V1_19)) {
@@ -267,6 +267,11 @@ class MultiVersionFlowTest {
                 new ClientboundPackets.KeepAlive(5), old);
         MinecraftEncoder.encodePacket(registry, ConnectionState.PLAY, ProtocolVersion.V1_12_2,
                 new ClientboundPackets.KeepAlive(5), modern);
+        ByteBuf legacy = Unpooled.buffer();
+        MinecraftEncoder.encodePacket(registry, ConnectionState.PLAY, ProtocolVersion.V1_7,
+                new ClientboundPackets.KeepAlive(5), legacy);
+        assertEquals(5, legacy.readableBytes());
+        legacy.release();
         assertEquals(2, old.readableBytes());
         assertEquals(9, modern.readableBytes());
         old.release();
@@ -289,7 +294,7 @@ class MultiVersionFlowTest {
                 .addLast("session", session);
         List<ByteBuf> owned = new ArrayList<>();
 
-        handshake(channel, ProtocolVersion.V1_8.number(), 2);
+        handshake(channel, ProtocolVersion.V1_7.number(), 2);
         channel.writeInbound(frame(0x00, buf -> buf.writeString("Tester")));
 
         PacketByteBuf disconnect = nextPacket(channel, owned);
@@ -327,12 +332,12 @@ class MultiVersionFlowTest {
         EmbeddedChannel server = createServerChannel(ref);
         List<ByteBuf> owned = new ArrayList<>();
 
-        handshake(server, 5, 2);
+        handshake(server, 3, 2);
 
         PacketByteBuf disconnect = nextPacket(server, owned);
         assertEquals(0x00, disconnect.readVarInt());
         String json = disconnect.readString(4096);
-        assertTrue(json.contains("1.8.9 - 1.21.11"), json);
+        assertTrue(json.contains("1.7.2 - 1.21.11"), json);
         assertFalse(server.isActive());
 
         owned.forEach(ByteBuf::release);

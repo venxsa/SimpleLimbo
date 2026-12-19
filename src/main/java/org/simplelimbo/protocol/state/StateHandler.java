@@ -130,7 +130,9 @@ public final class StateHandler {
             String address,
             List<ClientboundPackets.Property> properties) {
         session.profile(username, uuid, address, properties);
-        session.enableCompression(config.compressionThreshold());
+        if (session.version().isAtLeast(ProtocolVersion.V1_8)) {
+            session.enableCompression(config.compressionThreshold());
+        }
         session.send(new ClientboundPackets.LoginSuccess(uuid, username, properties));
         if (!session.version().hasConfiguration()) {
             play(session);

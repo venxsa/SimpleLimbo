@@ -100,6 +100,10 @@ public final class PacketByteBuf {
         return bytes;
     }
 
+    public int readInt() {
+        return buffer.readInt();
+    }
+
     public long readLong() {
         return buffer.readLong();
     }

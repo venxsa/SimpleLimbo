@@ -45,6 +45,7 @@ public final class PacketRegistry {
     private static final ConfigIds CONFIG_1_20_2 = new ConfigIds(0x00, 0x01, 0x02, 0x05, 0x07, 0x08, 0x02, 0x03);
     private static final ConfigIds CONFIG_1_20_4 = new ConfigIds(0x00, 0x01, 0x02, 0x05, 0x08, 0x09, 0x02, 0x03);
     private static final ConfigIds CONFIG_1_20_6 = new ConfigIds(0x01, 0x02, 0x03, 0x07, 0x0C, 0x0D, 0x03, 0x04);
+    private static final PlayIds PLAY_1_7 = new PlayIds(-1, -1, 0x40, 0x2B, 0x00, 0x21, 0x01, 0x39, 0x08, -1, 0x02, 0x00);
     private static final PlayIds PLAY_1_8 = new PlayIds(-1, -1, 0x40, 0x2B, 0x00, 0x21, 0x01, 0x39, 0x08, -1, 0x02, 0x00);
     private static final PlayIds PLAY_1_9 = new PlayIds(-1, -1, 0x1A, 0x1E, 0x1F, 0x20, 0x23, 0x2B, 0x2E, -1, 0x0F, 0x0B);
     private static final PlayIds PLAY_1_12 = new PlayIds(-1, -1, 0x1A, 0x1E, 0x1F, 0x20, 0x23, 0x2B, 0x2E, -1, 0x0F, 0x0C);
@@ -143,6 +144,7 @@ public final class PacketRegistry {
 
     private static PlayIds playIds(ProtocolVersion version) {
         return switch (version) {
+            case V1_7, V1_7_6 -> PLAY_1_7;
             case V1_8 -> PLAY_1_8;
             case V1_9, V1_9_1, V1_9_2, V1_9_4, V1_10, V1_11, V1_11_2 -> PLAY_1_9;
             case V1_12 -> PLAY_1_12;

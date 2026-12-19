@@ -68,7 +68,7 @@ public final class ClientboundPackets {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             if (!version.isAtLeast(ProtocolVersion.V1_16)) {
-                buffer.writeString(uuid.toString());
+                buffer.writeString(version == ProtocolVersion.V1_7 ? uuid.toString().replace("-", "") : uuid.toString());
                 buffer.writeString(username);
                 return;
             }
@@ -172,7 +172,9 @@ public final class ClientboundPackets {
             if (version.isAtLeast(ProtocolVersion.V1_14)) {
                 buffer.writeVarInt(2);
             }
-            buffer.writeBoolean(false);
+            if (version.isAtLeast(ProtocolVersion.V1_8)) {
+                buffer.writeBoolean(false);
+            }
             if (version.isAtLeast(ProtocolVersion.V1_15)) {
                 buffer.writeBoolean(true);
             }
@@ -305,7 +307,7 @@ public final class ClientboundPackets {
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             if (!version.isAtLeast(ProtocolVersion.V1_21_3)) {
                 buffer.writeDouble(x);
-                buffer.writeDouble(y);
+                buffer.writeDouble(version.isAtLeast(ProtocolVersion.V1_8) ? y : y + 1.62);
                 buffer.writeDouble(z);
                 buffer.writeFloat(0);
                 buffer.writeFloat(0);
@@ -355,6 +357,22 @@ public final class ClientboundPackets {
 
     public record EmptyChunk(int x, int z, int sections, int biome) implements Packet {
         private void encodeClassic(PacketByteBuf buffer, ProtocolVersion version) {
+            if (!version.isAtLeast(ProtocolVersion.V1_8)) {
+                byte[] raw = new byte[256];
+                java.util.Arrays.fill(raw, (byte) biome);
+                java.util.zip.Deflater deflater = new java.util.zip.Deflater();
+                deflater.setInput(raw);
+                deflater.finish();
+                byte[] out = new byte[512];
+                int length = deflater.deflate(out);
+                deflater.end();
+                buffer.writeBoolean(true);
+                buffer.writeShort(0);
+                buffer.writeShort(0);
+                buffer.writeInt(length);
+                buffer.writeBytes(java.util.Arrays.copyOf(out, length));
+                return;
+            }
             boolean heightmaps = version.isAtLeast(ProtocolVersion.V1_14);
             if (!version.isAtLeast(ProtocolVersion.V1_17)) {
                 buffer.writeBoolean(true);
@@ -459,8 +477,10 @@ public final class ClientboundPackets {
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             if (version.isAtLeast(ProtocolVersion.V1_12_2)) {
                 buffer.writeLong(id);
-            } else {
+            } else if (version.isAtLeast(ProtocolVersion.V1_8)) {
                 buffer.writeVarInt((int) id);
+            } else {
+                buffer.writeInt((int) id);
             }
         }
     }
@@ -470,6 +490,9 @@ public final class ClientboundPackets {
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             writeText(buffer, version, message);
             if (!version.isAtLeast(ProtocolVersion.V1_19)) {
+                if (!version.isAtLeast(ProtocolVersion.V1_8)) {
+                    return;
+                }
                 buffer.writeByte(1);
                 if (version.isAtLeast(ProtocolVersion.V1_16)) {
                     buffer.writeUuid(new UUID(0, 0));
