@@ -8,6 +8,7 @@ import io.netty.handler.timeout.ReadTimeoutException;
 import org.simplelimbo.api.player.LimboPlayer;
 import org.simplelimbo.network.codec.PacketCompressor;
 import org.simplelimbo.network.codec.PacketDecompressor;
+import org.simplelimbo.protocol.forwarding.BungeeForwarding;
 import org.simplelimbo.protocol.packet.Packet;
 import org.simplelimbo.protocol.packet.clientbound.ClientboundPackets;
 import org.simplelimbo.protocol.state.ConnectionState;
@@ -32,6 +33,7 @@ public final class PlayerSession extends SimpleChannelInboundHandler<Packet> imp
     private List<ClientboundPackets.Property> properties = List.of();
     private boolean loginStarted;
     private Integer pendingForwardingId;
+    private BungeeForwarding.PlayerInfo bungeeInfo;
     private volatile long joinedAtNanos;
     private volatile String disconnectReason;
     private ScheduledFuture<?> keepAliveTask;
@@ -128,6 +130,14 @@ public final class PlayerSession extends SimpleChannelInboundHandler<Packet> imp
 
     public void markLoginStarted() {
         this.loginStarted = true;
+    }
+
+    public BungeeForwarding.PlayerInfo bungeeInfo() {
+        return bungeeInfo;
+    }
+
+    public void bungeeInfo(BungeeForwarding.PlayerInfo bungeeInfo) {
+        this.bungeeInfo = bungeeInfo;
     }
 
     public Integer pendingForwardingId() {

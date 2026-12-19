@@ -13,7 +13,7 @@ public final class ServerboundPackets {
 
     public record Handshake(int protocol, String host, int port, int nextState) implements Packet {
         public static Handshake decode(PacketByteBuf buffer) {
-            return new Handshake(buffer.readVarInt(), buffer.readString(1024), buffer.readUnsignedShort(), buffer.readVarInt());
+            return new Handshake(buffer.readVarInt(), buffer.readString(32767), buffer.readUnsignedShort(), buffer.readVarInt());
         }
     }
 

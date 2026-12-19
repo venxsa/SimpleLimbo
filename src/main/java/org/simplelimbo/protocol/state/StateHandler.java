@@ -4,6 +4,7 @@ import org.simplelimbo.bootstrap.LimboApplication;
 import org.simplelimbo.config.ForwardingMode;
 import org.simplelimbo.config.LimboConfig;
 import org.simplelimbo.network.session.PlayerSession;
+import org.simplelimbo.protocol.forwarding.BungeeForwarding;
 import org.simplelimbo.protocol.forwarding.VelocityForwarding;
 import org.simplelimbo.protocol.packet.Packet;
 import org.simplelimbo.protocol.packet.clientbound.ClientboundPackets;
@@ -63,6 +64,23 @@ public final class StateHandler {
         session.state(ConnectionState.LOGIN);
         if (version.isEmpty()) {
             session.disconnect("Please use Minecraft " + ProtocolVersion.oldest().versionName() + " - " + ProtocolVersion.latest().versionName());
+            return;
+        }
+        ForwardingMode mode = config.forwarding().mode();
+        if (mode == ForwardingMode.BUNGEECORD || mode == ForwardingMode.BUNGEEGUARD) {
+            Optional<BungeeForwarding.PlayerInfo> info = BungeeForwarding.decode(handshake.host());
+            if (info.isEmpty()) {
+                Logger.warn("[security] Rejected unauthorized connection ({})", "Missing BungeeCord forwarding data");
+                session.disconnect("If you wish to use IP forwarding, please enable it in your BungeeCord config as well!");
+                return;
+            }
+            if (mode == ForwardingMode.BUNGEEGUARD
+                    && !BungeeForwarding.tokenAccepted(info.get().properties(), BungeeForwarding.parseTokens(config.forwarding().secret()))) {
+                Logger.warn("[security] Rejected unauthorized connection ({})", "Invalid BungeeGuard token");
+                session.disconnect("Unauthorized connection. Please connect through the proxy.");
+                return;
+            }
+            session.bungeeInfo(info.get());
         }
     }
 
@@ -80,6 +98,15 @@ public final class StateHandler {
             return;
         }
         session.markLoginStarted();
+        if (session.bungeeInfo() != null) {
+            BungeeForwarding.PlayerInfo info = session.bungeeInfo();
+            completeLogin(session, login.username(), info.uuid(), info.address(), BungeeForwarding.withoutToken(info.properties()));
+            return;
+        }
+        if (config.forwarding().mode() == ForwardingMode.BUNGEECORD || config.forwarding().mode() == ForwardingMode.BUNGEEGUARD) {
+            session.disconnect("Missing forwarding data.");
+            return;
+        }
         if (config.forwarding().mode() == ForwardingMode.VELOCITY) {
             int messageId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
             session.pendingForwardingId(messageId);

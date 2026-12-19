@@ -58,10 +58,23 @@ class ConfigLoaderTest {
         Path path = tempDir.resolve("bad.yml");
         Files.writeString(path, """
                 forwarding:
-                  mode: "bungeeguard"
+                  mode: "legacy-magic"
                   secret: "abc"
                 """);
 
         assertThrows(IllegalArgumentException.class, () -> ConfigLoader.load(path));
+    }
+
+    @Test
+    void loadsBungeeForwardingModes() throws IOException {
+        Path cord = tempDir.resolve("cord.yml");
+        Files.writeString(cord, "forwarding:\n  mode: \"bungeecord\"\n");
+        assertEquals(ForwardingMode.BUNGEECORD, ConfigLoader.load(cord).forwarding().mode());
+
+        Path guard = tempDir.resolve("guard.yml");
+        Files.writeString(guard, "forwarding:\n  mode: \"BungeeGuard\"\n  secret: \"token-a,token-b\"\n");
+        LimboConfig config = ConfigLoader.load(guard);
+        assertEquals(ForwardingMode.BUNGEEGUARD, config.forwarding().mode());
+        assertEquals("token-a,token-b", config.forwarding().secret());
     }
 }
