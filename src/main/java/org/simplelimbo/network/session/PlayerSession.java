@@ -172,7 +172,8 @@ public final class PlayerSession extends SimpleChannelInboundHandler<Packet> imp
     }
 
     public void keepAliveReceived(long id) {
-        if (id == pendingKeepAlive) {
+        boolean matches = version.isAtLeast(ProtocolVersion.V1_12_2) ? id == pendingKeepAlive : (int) id == (int) pendingKeepAlive;
+        if (matches) {
             pendingKeepAlive = 0;
         }
     }

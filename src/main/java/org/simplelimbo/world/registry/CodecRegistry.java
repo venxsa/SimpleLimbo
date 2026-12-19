@@ -13,7 +13,14 @@ import java.util.Map;
 
 public final class CodecRegistry {
     public byte[] loadLegacyCodec(ProtocolVersion version) throws IOException {
-        String path = "/registries/" + version.versionName() + ".nbt";
+        return loadResource("/registries/" + version.versionName() + ".nbt");
+    }
+
+    public byte[] loadDimension(ProtocolVersion version) throws IOException {
+        return loadResource("/registries/" + version.versionName() + ".dimension.nbt");
+    }
+
+    private byte[] loadResource(String path) throws IOException {
         try (InputStream stream = CodecRegistry.class.getResourceAsStream(path)) {
             if (stream == null) {
                 throw new IOException("Missing resource " + path);

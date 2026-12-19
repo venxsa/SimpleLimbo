@@ -66,8 +66,8 @@ public final class ServerboundPackets {
     }
 
     public record KeepAlive(long id) implements Packet {
-        public static KeepAlive decode(PacketByteBuf buffer) {
-            return new KeepAlive(buffer.readLong());
+        public static KeepAlive decode(PacketByteBuf buffer, ProtocolVersion version) {
+            return new KeepAlive(version.isAtLeast(ProtocolVersion.V1_12_2) ? buffer.readLong() : buffer.readVarInt());
         }
     }
 }

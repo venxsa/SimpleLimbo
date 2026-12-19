@@ -103,18 +103,23 @@ class MultiVersionFlowTest {
         CodecRegistry codecRegistry = new CodecRegistry();
         for (ProtocolVersion version : ProtocolVersion.values()) {
             assertEquals(version, ProtocolVersion.of(version.number()).orElseThrow());
+            if (!version.isAtLeast(ProtocolVersion.V1_16_2)) {
+                continue;
+            }
             Map<String, List<String>> registries = codecRegistry.load(version);
             assertTrue(registries.get("minecraft:dimension_type").contains("the_end"), version.versionName());
             assertTrue(registries.get("minecraft:worldgen/biome").contains("the_end"), version.versionName());
             assertEquals(version.isAtLeast(ProtocolVersion.V1_19_4), registries.containsKey("minecraft:damage_type"), version.versionName());
-            assertTrue(registries.containsKey("minecraft:chat_type"), version.versionName());
+            assertEquals(version.isAtLeast(ProtocolVersion.V1_19), registries.containsKey("minecraft:chat_type"), version.versionName());
         }
     }
 
     @Test
     void joinSequenceHasTheSameShapeForEveryVersion() {
         for (ProtocolVersion version : ProtocolVersion.values()) {
-            int expectedJoinFrames = !version.hasConfiguration() ? 13 : version == ProtocolVersion.V1_20_2 ? 15 : 16;
+            int expectedJoinFrames = !version.hasConfiguration()
+                    ? (version.isAtLeast(ProtocolVersion.V1_14) ? 13 : 12)
+                    : version == ProtocolVersion.V1_20_2 ? 15 : 16;
             assertEquals(expectedJoinFrames, cache.join(version).size(), version.versionName());
             if (!version.hasConfiguration()) {
                 assertTrue(cache.configurationStart(version).isEmpty(), version.versionName());
@@ -166,6 +171,8 @@ class MultiVersionFlowTest {
                     buf.writeString("Tester");
                     if (version.hasConfiguration()) {
                         buf.writeUuid(UUID.randomUUID());
+                    } else if (!version.isAtLeast(ProtocolVersion.V1_19)) {
+                        return;
                     } else if (version.isAtLeast(ProtocolVersion.V1_19_3)) {
                         buf.writeBoolean(false);
                     } else {
@@ -178,13 +185,29 @@ class MultiVersionFlowTest {
 
                 PacketByteBuf success = nextPacket(server, owned);
                 assertEquals(0x02, success.readVarInt(), label);
-                assertEquals(uuid, success.readUuid(), label);
+                if (version.isAtLeast(ProtocolVersion.V1_16)) {
+                    assertEquals(uuid, success.readUuid(), label);
+                } else {
+                    assertEquals(uuid.toString(), success.readString(64), label);
+                }
                 assertEquals("Tester", success.readString(16), label);
-                assertEquals(0, success.readVarInt(), label);
+                if (version.isAtLeast(ProtocolVersion.V1_19)) {
+                    assertEquals(0, success.readVarInt(), label);
+                }
                 assertEquals(version.hasKnownPacks() && !version.isAtLeast(ProtocolVersion.V1_21_3) ? 1 : 0, success.readableBytes(), label);
 
                 if (!version.hasConfiguration()) {
                     assertEquals(ConnectionState.PLAY, session.state(), label);
+                    server.advanceTimeBy(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    server.runScheduledPendingTasks();
+                    server.runPendingTasks();
+                    int frames = 0;
+                    ByteBuf extra;
+                    while ((extra = server.readOutbound()) != null) {
+                        owned.add(extra);
+                        frames++;
+                    }
+                    assertEquals(cache.join(version).size() + 1, frames, label);
                     owned.forEach(ByteBuf::release);
                     server.finishAndReleaseAll();
                     continue;
@@ -236,6 +259,49 @@ class MultiVersionFlowTest {
     }
 
     @Test
+    void keepAliveIsVarIntUntil1_12_1AndLongAfter() {
+        PacketRegistry registry = new PacketRegistry();
+        ByteBuf old = Unpooled.buffer();
+        ByteBuf modern = Unpooled.buffer();
+        MinecraftEncoder.encodePacket(registry, ConnectionState.PLAY, ProtocolVersion.V1_12_1,
+                new ClientboundPackets.KeepAlive(5), old);
+        MinecraftEncoder.encodePacket(registry, ConnectionState.PLAY, ProtocolVersion.V1_12_2,
+                new ClientboundPackets.KeepAlive(5), modern);
+        assertEquals(2, old.readableBytes());
+        assertEquals(9, modern.readableBytes());
+        old.release();
+        modern.release();
+    }
+
+    @Test
+    void velocityForwardingRejectsClientsWithoutLoginPlugins() {
+        LimboConfig velocity = new LimboConfig("0.0.0.0", 25565, 10, "Test", "Welcome", false, -1,
+                new ForwardingConfig(ForwardingMode.VELOCITY, "secret"));
+        PacketRegistry registry = new PacketRegistry();
+        LimboApplication app = new LimboApplication(Path.of("limbo.yml"));
+        EmbeddedChannel channel = new EmbeddedChannel();
+        PlayerSession session = new PlayerSession(channel, new StateHandler(velocity, cache, app));
+        channel.pipeline()
+                .addLast("frame-decoder", new VarIntFrameDecoder())
+                .addLast("frame-encoder", new VarIntFrameEncoder())
+                .addLast("decoder", new MinecraftDecoder(session, registry))
+                .addLast("encoder", new MinecraftEncoder(session, registry))
+                .addLast("session", session);
+        List<ByteBuf> owned = new ArrayList<>();
+
+        handshake(channel, ProtocolVersion.V1_8.number(), 2);
+        channel.writeInbound(frame(0x00, buf -> buf.writeString("Tester")));
+
+        PacketByteBuf disconnect = nextPacket(channel, owned);
+        assertEquals(0x00, disconnect.readVarInt());
+        assertTrue(disconnect.readString(4096).contains("1.13"));
+        assertFalse(channel.isActive());
+
+        owned.forEach(ByteBuf::release);
+        channel.finishAndReleaseAll();
+    }
+
+    @Test
     void statusResponseReportsTheClientVersion() {
         PlayerSession[] ref = new PlayerSession[1];
         EmbeddedChannel server = createServerChannel(ref);
@@ -261,12 +327,12 @@ class MultiVersionFlowTest {
         EmbeddedChannel server = createServerChannel(ref);
         List<ByteBuf> owned = new ArrayList<>();
 
-        handshake(server, 758, 2);
+        handshake(server, 5, 2);
 
         PacketByteBuf disconnect = nextPacket(server, owned);
         assertEquals(0x00, disconnect.readVarInt());
         String json = disconnect.readString(4096);
-        assertTrue(json.contains("1.19 - 1.21.11"), json);
+        assertTrue(json.contains("1.8.9 - 1.21.11"), json);
         assertFalse(server.isActive());
 
         owned.forEach(ByteBuf::release);

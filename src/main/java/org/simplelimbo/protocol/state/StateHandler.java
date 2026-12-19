@@ -74,6 +74,11 @@ public final class StateHandler {
             session.disconnect("Limbo is full");
             return;
         }
+        if (config.forwarding().mode() == ForwardingMode.VELOCITY && !session.version().isAtLeast(ProtocolVersion.V1_13)) {
+            session.markLoginStarted();
+            session.disconnect("Velocity modern forwarding requires Minecraft 1.13 or newer.");
+            return;
+        }
         session.markLoginStarted();
         if (config.forwarding().mode() == ForwardingMode.VELOCITY) {
             int messageId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);

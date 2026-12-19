@@ -3,7 +3,8 @@
 Lightweight Minecraft limbo server written in Java 21 with Netty
 
 ## Features
-- Minecraft 1.19 - 1.21.11 (protocols 759 - 774)
+- Minecraft 1.8.9 - 1.21.11 (protocols 47 - 774)
+- Velocity modern forwarding needs a 1.13+ client (older clients are disconnected with a message)
 - Velocity modern forwarding support
 - Zlib packet compression
 - Console and daily rotating file logs

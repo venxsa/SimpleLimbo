@@ -67,8 +67,16 @@ public final class ClientboundPackets {
 
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            if (!version.isAtLeast(ProtocolVersion.V1_16)) {
+                buffer.writeString(uuid.toString());
+                buffer.writeString(username);
+                return;
+            }
             buffer.writeUuid(uuid);
             buffer.writeString(username);
+            if (!version.isAtLeast(ProtocolVersion.V1_19)) {
+                return;
+            }
             buffer.writeVarInt(properties.size());
             for (Property property : properties) {
                 buffer.writeString(property.name());
@@ -143,27 +151,70 @@ public final class ClientboundPackets {
         }
     }
 
-    public record LegacyJoinGame(byte[] codec) implements Packet {
+    public record ClassicJoinGame() implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             buffer.writeInt(1);
+            buffer.writeByte(2);
+            if (version.isAtLeast(ProtocolVersion.V1_9_1)) {
+                buffer.writeInt(1);
+            } else {
+                buffer.writeByte(1);
+            }
+            if (!version.isAtLeast(ProtocolVersion.V1_14)) {
+                buffer.writeByte(0);
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_15)) {
+                buffer.writeLong(0);
+            }
+            buffer.writeByte(1);
+            buffer.writeString("flat");
+            if (version.isAtLeast(ProtocolVersion.V1_14)) {
+                buffer.writeVarInt(2);
+            }
             buffer.writeBoolean(false);
+            if (version.isAtLeast(ProtocolVersion.V1_15)) {
+                buffer.writeBoolean(true);
+            }
+        }
+    }
+
+    public record LegacyJoinGame(byte[] codec, byte[] dimension) implements Packet {
+        @Override
+        public void encode(PacketByteBuf buffer, ProtocolVersion version) {
+            boolean hardcoreFlag = version.isAtLeast(ProtocolVersion.V1_16_2);
+            buffer.writeInt(1);
+            if (hardcoreFlag) {
+                buffer.writeBoolean(false);
+            }
             buffer.writeByte(2);
             buffer.writeByte(255);
             buffer.writeVarInt(1);
             buffer.writeString(DIMENSION);
             buffer.writeBytes(codec);
-            buffer.writeString(DIMENSION);
+            if (version.isAtLeast(ProtocolVersion.V1_16_2) && !version.isAtLeast(ProtocolVersion.V1_19)) {
+                buffer.writeBytes(dimension);
+            } else {
+                buffer.writeString(DIMENSION);
+            }
             buffer.writeString(DIMENSION);
             buffer.writeLong(0);
-            buffer.writeVarInt(1);
+            if (hardcoreFlag) {
+                buffer.writeVarInt(1);
+            } else {
+                buffer.writeByte(1);
+            }
             buffer.writeVarInt(2);
-            buffer.writeVarInt(2);
+            if (version.isAtLeast(ProtocolVersion.V1_18)) {
+                buffer.writeVarInt(2);
+            }
             buffer.writeBoolean(false);
             buffer.writeBoolean(true);
             buffer.writeBoolean(false);
             buffer.writeBoolean(true);
-            buffer.writeBoolean(false);
+            if (version.isAtLeast(ProtocolVersion.V1_19)) {
+                buffer.writeBoolean(false);
+            }
             if (version.isAtLeast(ProtocolVersion.V1_20_1)) {
                 buffer.writeVarInt(0);
             }
@@ -259,8 +310,10 @@ public final class ClientboundPackets {
                 buffer.writeFloat(0);
                 buffer.writeFloat(0);
                 buffer.writeByte(0);
-                buffer.writeVarInt(1);
-                if (!version.isAtLeast(ProtocolVersion.V1_19_4)) {
+                if (version.isAtLeast(ProtocolVersion.V1_9)) {
+                    buffer.writeVarInt(1);
+                }
+                if (version.isAtLeast(ProtocolVersion.V1_17) && !version.isAtLeast(ProtocolVersion.V1_19_4)) {
                     buffer.writeBoolean(false);
                 }
                 return;
@@ -301,11 +354,63 @@ public final class ClientboundPackets {
     }
 
     public record EmptyChunk(int x, int z, int sections, int biome) implements Packet {
+        private void encodeClassic(PacketByteBuf buffer, ProtocolVersion version) {
+            boolean heightmaps = version.isAtLeast(ProtocolVersion.V1_14);
+            if (!version.isAtLeast(ProtocolVersion.V1_17)) {
+                buffer.writeBoolean(true);
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_16) && !version.isAtLeast(ProtocolVersion.V1_16_2)) {
+                buffer.writeBoolean(false);
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_17)) {
+                buffer.writeVarInt(0);
+            } else if (version.isAtLeast(ProtocolVersion.V1_9)) {
+                buffer.writeVarInt(0);
+            } else {
+                buffer.writeShort(0);
+            }
+            if (heightmaps) {
+                buffer.writeByte(10);
+                buffer.writeShort(0);
+                buffer.writeByte(0);
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_16_2)) {
+                buffer.writeVarInt(1024);
+                for (int i = 0; i < 1024; i++) {
+                    buffer.writeVarInt(biome);
+                }
+            } else if (version.isAtLeast(ProtocolVersion.V1_15)) {
+                for (int i = 0; i < 1024; i++) {
+                    buffer.writeInt(biome);
+                }
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_15)) {
+                buffer.writeVarInt(0);
+            } else if (version.isAtLeast(ProtocolVersion.V1_14)) {
+                buffer.writeVarInt(1024);
+                for (int i = 0; i < 256; i++) {
+                    buffer.writeInt(biome);
+                }
+            } else {
+                buffer.writeVarInt(256);
+                for (int i = 0; i < 256; i++) {
+                    buffer.writeByte(biome);
+                }
+            }
+            if (version.isAtLeast(ProtocolVersion.V1_9_4)) {
+                buffer.writeVarInt(0);
+            }
+        }
+
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             boolean sized = !version.isAtLeast(ProtocolVersion.V1_21_5);
             buffer.writeInt(x);
             buffer.writeInt(z);
+            if (!version.isAtLeast(ProtocolVersion.V1_18)) {
+                encodeClassic(buffer, version);
+                return;
+            }
             if (!version.hasConfiguration()) {
                 buffer.writeByte(10);
                 buffer.writeShort(0);
@@ -352,7 +457,11 @@ public final class ClientboundPackets {
     public record KeepAlive(long id) implements Packet {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
-            buffer.writeLong(id);
+            if (version.isAtLeast(ProtocolVersion.V1_12_2)) {
+                buffer.writeLong(id);
+            } else {
+                buffer.writeVarInt((int) id);
+            }
         }
     }
 
@@ -360,7 +469,12 @@ public final class ClientboundPackets {
         @Override
         public void encode(PacketByteBuf buffer, ProtocolVersion version) {
             writeText(buffer, version, message);
-            if (version == ProtocolVersion.V1_19) {
+            if (!version.isAtLeast(ProtocolVersion.V1_19)) {
+                buffer.writeByte(1);
+                if (version.isAtLeast(ProtocolVersion.V1_16)) {
+                    buffer.writeUuid(new UUID(0, 0));
+                }
+            } else if (version == ProtocolVersion.V1_19) {
                 buffer.writeVarInt(1);
             } else {
                 buffer.writeBoolean(false);

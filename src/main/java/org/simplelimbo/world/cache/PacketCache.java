@@ -24,9 +24,13 @@ public final class PacketCache {
 
     public PacketCache(CodecRegistry codecRegistry) throws IOException {
         for (ProtocolVersion version : ProtocolVersion.values()) {
-            Map<String, List<String>> registries = codecRegistry.load(version);
+            boolean hasRegistryLists = version.isAtLeast(ProtocolVersion.V1_16_2);
+            Map<String, List<String>> registries = hasRegistryLists ? codecRegistry.load(version) : Map.of();
 
-            byte[] legacyCodec = version.hasKnownPacks() ? new byte[0] : codecRegistry.loadLegacyCodec(version);
+            boolean embeddedCodec = version.isAtLeast(ProtocolVersion.V1_16) && !version.hasKnownPacks();
+            byte[] legacyCodec = embeddedCodec ? codecRegistry.loadLegacyCodec(version) : new byte[0];
+            boolean embeddedDimension = version.isAtLeast(ProtocolVersion.V1_16_2) && !version.isAtLeast(ProtocolVersion.V1_19);
+            byte[] dimensionNbt = embeddedDimension ? codecRegistry.loadDimension(version) : new byte[0];
 
             List<Packet> start = new ArrayList<>();
             start.add(new ClientboundPackets.Brand("SimpleLimbo"));
@@ -58,18 +62,24 @@ public final class PacketCache {
             configurationStart.put(version, compile(version, ConnectionState.CONFIGURATION, start));
             configurationRegistries.put(version, compile(version, ConnectionState.CONFIGURATION, version.hasKnownPacks() ? configuration : List.of()));
 
-            int dimensionType = registries.get("minecraft:dimension_type").indexOf("the_end");
-            int biome = registries.get("minecraft:worldgen/biome").indexOf("the_end");
+            int dimensionType = hasRegistryLists ? registries.get("minecraft:dimension_type").indexOf("the_end") : 1;
+            int biome = hasRegistryLists ? registries.get("minecraft:worldgen/biome").indexOf("the_end") : 9;
             List<Packet> play = new ArrayList<>();
-            play.add(version.hasConfiguration()
-                    ? new ClientboundPackets.JoinGame(dimensionType)
-                    : new ClientboundPackets.LegacyJoinGame(legacyCodec));
+            if (version.hasConfiguration()) {
+                play.add(new ClientboundPackets.JoinGame(dimensionType));
+            } else if (embeddedCodec) {
+                play.add(new ClientboundPackets.LegacyJoinGame(legacyCodec, dimensionNbt));
+            } else {
+                play.add(new ClientboundPackets.ClassicJoinGame());
+            }
             play.add(new ClientboundPackets.Abilities());
             play.add(new ClientboundPackets.Position(8, 100, 8));
             if (version.isAtLeast(ProtocolVersion.V1_20_4)) {
                 play.add(new ClientboundPackets.GameEvent(13, 0));
             }
-            play.add(new ClientboundPackets.CenterChunk(0, 0));
+            if (version.isAtLeast(ProtocolVersion.V1_14)) {
+                play.add(new ClientboundPackets.CenterChunk(0, 0));
+            }
             if (version.hasConfiguration()) {
                 play.add(new ClientboundPackets.ChunkBatchStart());
             }
