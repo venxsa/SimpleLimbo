@@ -23,11 +23,12 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          cache: 'gradle'
 
       - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew test shadowJar
+          ./gradlew test shadowJar --no-daemon
 
       - name: Generate changelog
         id: changelog
